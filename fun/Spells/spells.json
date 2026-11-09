@@ -1,4 +1,29 @@
 [
+  
+{
+  "name": "Aegis of Attire",
+  "level": 2,
+  "school": "Transmutation",
+  "casting_time": "1 action",
+  "range": "Self",
+  "components": "V, S",
+  "duration": "Instantaneous",
+  "concentration": false,
+  "ritual": false,
+  "classes": [
+    "Artificer",
+    "Bard",
+    "Sorcerer",
+    "Wizard"
+  ],
+  "description": "You instantly swap the clothing, armor, and carried gear you are currently wearing and holding for another set of clothing, armor, and gear that is present on your person (such as stored in an extradimensional space like a Bag of Holding, a backpack, or arranged on the ground at your feet). The equipment currently equipped or held vanishes into the storage container or falls to the ground, and the new equipment is instantly donned, equipped, and secured in the appropriate slots. Any non-magical clothing or armor being removed is neatly folded or placed where the new gear came from. If you don a heavy armor set using this spell, you bypass the normal donning time, but you still suffer any movement penalties or strength requirements associated with that armor.",
+  "higher_levels": "None.",
+  "save_type": "None",
+  "tags": [
+    "Utility",
+    "Equipment"
+  ]
+},
   {
     "name": "Unmend",
     "level": 0,
