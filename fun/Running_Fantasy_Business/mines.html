@@ -13,13 +13,13 @@
     </script>
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1" />
-    <title>Mine Output</title>
-    <meta name="description" content="mine output" />
+    <title>Delver's Reckoning</title>
+    <meta name="description" content="Delver's Reckoning: mine yield and profit simulator" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="keywords" content="javascript, random" />
     <meta name="author" content="Brian Immel" />
     <meta name="level" content="2" />
-    <meta name="version" content="2.3.2" />
+    <meta name="version" content="3.1.2" />
     <link rel="shortcut icon" href="../../assets/ico/favicon.ico" />
     <link href="../../css/normalize.css" rel="stylesheet" />
     <link href="../../css/bootstrap.min.css" rel="stylesheet" />
@@ -30,26 +30,30 @@
     <!-- For Jimmy -->
   </head>
 
-  <body>
-    <h1 class="center">Mine Output</h1>
+  <body class="mines-page">
+    <h1 class="center">Delver's Reckoning</h1>
     <div class="container">
       <div class="row">
         <div class="col-md-12">
           <label for="mineName">Mine Name:</label>
-          <input id="mineName" type="text" class="width250" placeholder="Enter mine name" />
-          <button id="loadJSON">Load JSON</button>
-          <button id="saveJSON">Save JSON</button>
+          <input id="mineName" title="Name for this mine, shown in the summary and used in the saved file's name." type="text" class="width250" placeholder="Enter mine name" />
+          <label for="mineSelect">Mine:</label>
+            <select id="mineSelect" title="Choose which mine's loot table to roll, or All Mines to roll every material by category.">
+              <option value="all">All Mines</option>
+            </select>
+          <button id="loadJSON" title="Load mine settings and results from a previously saved JSON file.">Load JSON</button>
+          <button id="saveJSON" title="Save the current mine settings and results to a JSON file.">Save JSON</button>
           <input type="file" id="jsonFileInput" accept=".json" style="display: none;" />
-          <br />
+          <div id="mineCard"></div>
           <h2 style="text-align: left;">Mine Settings</h2>
           <label for="percentage_mineUpkeep">Mine upkeep (%)</label>
-          <input id="percentage_mineUpkeep" type="number" min="0" step="1" max="100" value="10" />
+          <input id="percentage_mineUpkeep" title="Percentage of the mine's output spent on routine upkeep." type="number" min="0" step="1" max="100" value="10" />
           <label for="percentage_miscExpenses">Mine expenses (%)</label>
-          <input id="percentage_miscExpenses" type="number" min="0" step="1" max="100" value="6" />
+          <input id="percentage_miscExpenses" title="Percentage of the mine's output spent on miscellaneous expenses." type="number" min="0" step="1" max="100" value="6" />
           <label for="percentage_mineExpansion">Mine expansion (%)</label>
-          <input id="percentage_mineExpansion" type="number" min="0" step="1" max="100" value="10" />
+          <input id="percentage_mineExpansion" title="Percentage of the mine's output set aside for expansion and facility upgrades." type="number" min="0" step="1" max="100" value="10" />
           <label for="mineQuality">Mine Quality:</label>
-          <select name="mineQuality" id="mineQuality">
+          <select name="mineQuality" id="mineQuality" title="Overall quality of the mine, which scales the gp value of everything mined (Dead ×0, Poor ×0.5, Moderate ×1, Excellent ×1.5).">
             <option value="dead">Dead</option>
             <option value="poor">Poor</option>
             <option value="moderate" selected>Moderate</option>
@@ -60,36 +64,36 @@
       <div class="row">
         <div class="col-md-12">
           <h2 style="text-align: left;">Mine Profit Settings</h2>
-          <label for="percentage_dragonTip">Dragon's cut (%)</label>
-          <input id="percentage_dragonTip" type="number" min="0" step="1" max="100" value="50" />
+          <label for="percentage_dragonTip">Overlord's cut (%)</label>
+          <input id="percentage_dragonTip" title="Percentage of the mine's output paid to the overlord." type="number" min="0" step="1" max="100" value="50" />
           <label for="percentage_minerTip">Miner's cut (%)</label>
-          <input id="percentage_minerTip" type="number" min="0" step="1" max="100" value="2" />
+          <input id="percentage_minerTip" title="Percentage of the mine's output paid to the miners." type="number" min="0" step="1" max="100" value="2" />
           <label for="mineOwnerCount"># of mine owners</label>
-          <input id="mineOwnerCount" type="number" min="1" step="1" value="1" />
+          <input id="mineOwnerCount" title="Number of owners who split the remaining profit equally." type="number" min="1" step="1" value="1" />
           <br />
           <h2 style="text-align: left;">Mine Simulation Settings</h2>
           <label for="days">Days</label>
-          <input id="days" type="number" min="1" step="1" max="365" value="30"/>
+          <input id="days" title="Number of days the miners work (1 to 365)." type="number" min="1" step="1" max="365" value="30"/>
           <label for="minerCount"># of Miners</label>
-          <input id="minerCount" type="number" min="1" step="1" value="100" />
+          <input id="minerCount" title="Number of miners working each day (1 to 1,000)." type="number" min="1" step="1" value="100" />
           
-          
-          <button id="mine">Mine</button>
+          <br/>
+          <button id="mine" title="Run the mining simulation with the current settings.">Mine</button>
         </div>
       </div>
       <div class="row">
-        <div class="col-md-7">
+        <div class="col-md-6">
           <div id="summary"></div>
           <div id="kept"></div>
         </div>
-        <div class="col-md-5">
+        <div class="col-md-6">
           <div class="row">
             <div class="col-md-6"></div>
             <div class="col-md-3">
-              <button id="toggle" value="Enabled" disabled>Toggle</button>
+              <button id="toggle" title="Check or uncheck every material in the list at once." value="Enabled" disabled>Toggle</button>
             </div>
             <div class="col-md-3">
-              <button id="showHide" value="Show/Hide" disabled>Display</button>
+              <button id="showHide" title="Show every material, including removed ones, or hide the unchecked ones." value="Show/Hide" disabled>Display</button>
             </div>
           </div>
           <div id="output"></div>
@@ -100,5 +104,7 @@
 
   <script src="../../js/jquery-3.7.1.min.js"></script>
   <script src="./js/mine_data.js"></script>
+  <script src="./js/mining_tables.js"></script>
+  <script src="./js/mining_roller.js"></script>
   <script src="./js/mine.js"></script>
 </html>

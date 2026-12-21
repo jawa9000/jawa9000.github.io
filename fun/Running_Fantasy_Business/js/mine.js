@@ -10,6 +10,115 @@ $(function () {
     let miningLocks = {}; // {coal: true, gold: true, ...} true=can mine
     let disabledItems = new Set(); // items removed via checkbox
 
+    // --- Mine tables (mining_tables.js / mining_roller.js) ---
+    const CATEGORY_LABELS = { host: 'Host stone', target: 'Target ore', other: 'Secondary yield' };
+    // Mine Quality scales the gp value of every mined unit.
+    const QUALITY_MULTIPLIERS = { dead: 0, poor: 0.5, moderate: 1, excellent: 1.5 };
+    const materialIdCache = {};
+
+    // "All Mines" -> null; otherwise the selected mine id.
+    function getActiveMineId() {
+        const id = $('#mineSelect').val();
+        return id && id !== 'all' && MiningRoller.getMine(id) ? id : null;
+    }
+
+    // Map a table material name to its key in minedOutput (mine_data.js):
+    // "Blue Spinel" -> blueSpinel, "Lapis Lazuli" -> "lapis lazuli", "Tin" -> tin.
+    function materialIdFor(name) {
+        if (materialIdCache[name]) return materialIdCache[name];
+        const words = String(name).trim().toLowerCase().split(/\s+/);
+        const camel = words[0] + words.slice(1).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+        const spaced = words.join(' ');
+        let id = camel;
+        if (minedOutput[camel]) id = camel;
+        else if (minedOutput[spaced]) id = spaced;
+        else console.warn(`[mines] No gp values in minedOutput for "${name}" (expected key "${camel}").`);
+        materialIdCache[name] = id;
+        return id;
+    }
+
+    // Every material that can be produced right now: { id: { id, name, gpOutput, category } }.
+    function getCatalog() {
+        const catalog = {};
+        const mineId = getActiveMineId();
+        if (!mineId) {
+            [stones, metals, exotics, gemstones].forEach(group => {
+                Object.keys(group).forEach(key => {
+                    catalog[key] = { id: key, name: group[key].name, gpOutput: group[key].gpOutput, category: null };
+                });
+            });
+            return catalog;
+        }
+        MiningRoller.getEntries(mineId).forEach(entry => {
+            const id = materialIdFor(entry.material);
+            catalog[id] = {
+                id,
+                name: entry.material,
+                gpOutput: (minedOutput[id] && minedOutput[id].gpOutput) || [0],
+                category: entry.category
+            };
+        });
+        return catalog;
+    }
+
+    // Helper text for the lock icon, which depends on its current state.
+    function lockTitle(isLocked) {
+        return isLocked
+            ? 'Locked: this material is mined and counted; click to unlock and exclude it.'
+            : 'Unlocked: this material is skipped and not counted; click to lock and include it.';
+    }
+
+    // One output row. `res` = { id, name, tally, count, category }.
+    function renderRow(res, checked) {
+        const isLocked = !!miningLocks[res.id];
+        const icon = isLocked ? '🔒' : '🔓';
+        const pill = res.category
+            ? `<span class="yield-pill yield-${res.category}">${CATEGORY_LABELS[res.category]}</span>`
+            : '';
+        return `<p class="indented">
+                    <input type="checkbox" class="mined" id="${res.id}" ${checked ? 'checked' : ''} title="Checked materials are mined; uncheck to remove ${res.name} from the list.">
+                    <span class="mining-lock-icon" data-lock-id="${res.id}" data-locked="${isLocked ? 'true' : 'false'}" title="${lockTitle(isLocked)}" aria-label="${lockTitle(isLocked)}" style="cursor:pointer;user-select:none;font-size:1.2em;margin-left:7px;vertical-align:middle;">${icon}</span>
+                    ${res.name}: <span>${numberWithCommas(Math.round(res.tally || 0))} gp (${numberWithCommas(res.count || 0)} units)</span>${pill}
+                </p>`;
+    }
+
+    function renderMineCard() {
+        const mineId = getActiveMineId();
+        if (!mineId) {
+            $('#mineCard').html(
+                `<h3>All Mines</h3>` +
+                `<p class="mine-biome">Every stone, metal, exotic and gemstone table, rolled by category.</p>`
+            );
+            return;
+        }
+        const mine = MiningRoller.getMine(mineId);
+        const totals = MiningRoller.getMineTotals(mineId);
+        const check = MiningRoller.validateMine(mine);
+        const missing = totals.entries
+            .map(e => e.material)
+            .filter(name => !minedOutput[materialIdFor(name)]);
+        let html =
+            `<h3>${mine.targetMaterial} Mine</h3>` +
+            `<p class="mine-biome">${mine.biome}</p>` +
+            `<p><span class="yield-pill yield-target">${CATEGORY_LABELS.target} ${totals.target}%</span>` +
+            `<span class="yield-pill yield-host">${CATEGORY_LABELS.host} ${totals.host}%</span>` +
+            `<span class="yield-pill yield-other">${CATEGORY_LABELS.other} ${totals.other}%</span></p>`;
+        if (check.errors.length) html += `<p class="mine-warning">⚠ ${check.errors.join(' ')}</p>`;
+        if (missing.length) html += `<p class="mine-warning">⚠ No gp values for: ${missing.join(', ')} (worth 0 gp).</p>`;
+        $('#mineCard').html(html);
+    }
+
+    function initMineControls() {
+        MiningRoller.listMines().forEach(mine => {
+            $('#mineSelect').append($('<option>').val(mine.id).text(mine.targetMaterial));
+        });
+        renderMineCard();
+    }
+
+    $('#mineSelect').on('change', function () {
+        renderMineCard();
+    });
+
     // --- Event Handlers ---
     $('#mine').on('click', function () {
         generateResources();
@@ -39,34 +148,12 @@ $(function () {
             // Rebuild the output list to include all materials, even ones that
             // were previously removed/hidden. Disabled items will appear with
             // unchecked checkboxes and zero output unless they've generated.
-            const allIds = new Set();
-            [stones, metals, exotics, gemstones].forEach(group => {
-                Object.keys(group).forEach(key => allIds.add(key));
-            });
-
+            const catalog = getCatalog();
+            initDefaultLocks();
             let outputHtml = '';
-            allIds.forEach(id => {
-                const source =
-                    (stones[id] && stones[id]) ||
-                    (metals[id] && metals[id]) ||
-                    (exotics[id] && exotics[id]) ||
-                    (gemstones[id] && gemstones[id]);
-                if (!source) {
-                    return;
-                }
-
-                const stats = minedOutputTotal[id] || { id, name: source.name, tally: 0, count: 0 };
-                const isLocked = !!miningLocks[id];
-                const icon = isLocked ? '🔒' : '🔓';
-                const lockedAttr = isLocked ? 'true' : 'false';
-                const isDisabled = disabledItems.has(id);
-                const checkedAttr = isDisabled ? '' : 'checked';
-
-                outputHtml += `<p class="indented">
-                    <input type="checkbox" class="mined" id="${id}" ${checkedAttr}>
-                    <span class="mining-lock-icon" data-lock-id="${id}" data-locked="${lockedAttr}" title="Toggle mining lock" style="cursor:pointer;user-select:none;font-size:1.2em;margin-left:7px;vertical-align:middle;">${icon}</span>
-                    ${stats.name}: <span>${numberWithCommas(Math.round(stats.tally || 0))} gp (${numberWithCommas(stats.count || 0)} units)</span>
-                </p>`;
+            Object.values(catalog).forEach(item => {
+                const stats = minedOutputTotal[item.id] || { id: item.id, name: item.name, tally: 0, count: 0 };
+                outputHtml += renderRow(Object.assign({}, stats, { category: item.category }), !disabledItems.has(item.id));
             });
 
             $('#output').html(outputHtml);
@@ -101,7 +188,7 @@ $(function () {
     });
 
     // Auto-update on input changes
-    $("#percentage_dragonTip, #percentage_minerTip, #percentage_mineUpkeep, #percentage_miscExpenses, #percentage_mineExpansion, #days, #minerCount, #mineQuality, #mineOwnerCount").on('input change', function() {
+    $("#percentage_dragonTip, #percentage_minerTip, #percentage_mineUpkeep, #percentage_miscExpenses, #percentage_mineExpansion, #days, #minerCount, #mineQuality, #mineOwnerCount, #mineSelect").on('input change', function() {
         generateResources();
     });
 
@@ -115,18 +202,14 @@ $(function () {
         });
     }
 
-    // Ensure every material has an explicit lock state. By default,
-    // items start as "locked" (allowed to be mined) until the user unlocks them.
+    // Ensure every material that can currently be produced has an explicit lock
+    // state. New items start "locked" (allowed to be mined) until the user
+    // unlocks them; existing (e.g. loaded) states are never overwritten.
     function initDefaultLocks() {
-        if (Object.keys(miningLocks).length > 0) {
-            return;
-        }
-        [stones, metals, exotics, gemstones].forEach(group => {
-            Object.keys(group).forEach(key => {
-                if (!miningLocks.hasOwnProperty(key)) {
-                    miningLocks[key] = true;
-                }
-            });
+        Object.keys(getCatalog()).forEach(key => {
+            if (!miningLocks.hasOwnProperty(key)) {
+                miningLocks[key] = true;
+            }
         });
     }
 
@@ -136,6 +219,7 @@ $(function () {
         const days = Math.max(1, Math.min(365, parseInt($('#days').val()) || 1));
         const minerCount = Math.max(1, Math.min(1000, parseInt($('#minerCount').val()) || 1));
         const mineQuality = $('#mineQuality').val();
+        const qualityMultiplier = QUALITY_MULTIPLIERS.hasOwnProperty(mineQuality) ? QUALITY_MULTIPLIERS[mineQuality] : 1;
         const mineOwnerCount = Math.max(1, parseInt($('#mineOwnerCount').val()) || 1);
         // Percentages
         const dragonPct = parseInt($('#percentage_dragonTip').val()) || 0;
@@ -148,25 +232,40 @@ $(function () {
         // Reset tallies
         minedOutputTotal = {};
         grandTotal = 0;
-        // Prepare all possible materials for tallying
-        function initTally(obj) {
-            Object.keys(obj).forEach(key => {
-                minedOutputTotal[key] = { id: key, name: obj[key].name, count: 0, tally: 0 };
-            });
-        }
-        initTally(stones);
-        initTally(metals);
-        initTally(exotics);
-        initTally(gemstones);
+        // Prepare all possible materials (for the selected mine) for tallying
+        const catalog = getCatalog();
+        Object.values(catalog).forEach(item => {
+            minedOutputTotal[item.id] = { id: item.id, name: item.name, category: item.category, count: 0, tally: 0 };
+        });
 
         // Make sure we have default lock states, then sync from UI
         initDefaultLocks();
         // Always re-initialize locks based on UI before running
         initLocksFromDOMorDefault();
 
-        // Mining simulation
-        // Start tallies for all outputs, but only add mined value if unlocked
-        for (let d = 0; d < days; d++) {
+        // Add one mined unit of `key`, unless the user removed or unlocked it.
+        function tallyMaterial(key, gpOutput) {
+            if (disabledItems.has(key) || !miningLocks[key] || !minedOutputTotal[key]) {
+                return;
+            }
+            const output = gpOutput[Math.floor(Math.random() * gpOutput.length)] * qualityMultiplier;
+            minedOutputTotal[key].tally += output;
+            minedOutputTotal[key].count++;
+            grandTotal += output;
+        }
+
+        const mineId = getActiveMineId();
+        if (mineId) {
+            // Selected mine: one d100 roll per miner per day on that mine's table.
+            const roll = MiningRoller.createRoller(mineId);
+            for (let i = 0; i < days * minerCount; i++) {
+                const key = materialIdFor(roll().material);
+                tallyMaterial(key, catalog[key].gpOutput);
+            }
+        }
+
+        // All Mines: pick a category, then a material within it.
+        for (let d = 0; !mineId && d < days; d++) {
             for (let m = 0; m < minerCount; m++) {
                 // 1. Pick mining product category
                 const catRoll = Math.floor(Math.random() * 100);
@@ -189,19 +288,8 @@ $(function () {
                     for (const key in group) {
                         const mat = group[key];
                         if (matRoll >= mat.first && matRoll <= mat.second) {
-                            // Do not generate output for items the user has removed
-                            if (disabledItems.has(key)) {
-                                break;
-                            }
-                            // Only add output if this item is currently "locked" (allowed)
-                            if (!miningLocks[key]) {
-                                break;
-                            }
-                            // 3. Pick output from gpOutput
-                            const output = mat.gpOutput[Math.floor(Math.random() * mat.gpOutput.length)];
-                            minedOutputTotal[key].tally += output;
-                            minedOutputTotal[key].count++;
-                            grandTotal += output;
+                            // 3. Pick output from gpOutput (skips removed/unlocked items)
+                            tallyMaterial(key, mat.gpOutput);
                             break;
                         }
                     }
@@ -396,18 +484,7 @@ $(function () {
         Object.values(minedOutputTotal)
             .sort((a, b) => b.tally - a.tally)
             .forEach(res => {
-                const isLocked = !!miningLocks[res.id];
-                const icon = isLocked ? '🔒' : '🔓';
-                const lockedAttr = isLocked ? 'true' : 'false';
-                const isDisabled = disabledItems.has(res.id);
-                const checkedAttr = isDisabled ? '' : 'checked';
-                const displayTally = Math.round(res.tally);
-                const displayCount = res.count;
-                outputHtml += `<p class="indented">
-                    <input type="checkbox" class="mined" id="${res.id}" ${checkedAttr}>
-                    <span class="mining-lock-icon" data-lock-id="${res.id}" data-locked="${lockedAttr}" title="Toggle mining lock" style="cursor:pointer;user-select:none;font-size:1.2em;margin-left:7px;vertical-align:middle;">${icon}</span>
-                    ${res.name}: <span>${numberWithCommas(displayTally)} gp (${numberWithCommas(displayCount)} units)</span>
-                </p>`;
+                outputHtml += renderRow(res, !disabledItems.has(res.id));
             });
         $('#output').html(outputHtml);
         $('#toggle, #showHide').prop('disabled', false);
@@ -431,6 +508,7 @@ $(function () {
         const isLocked = !!miningLocks[id];
         $(this).attr('data-locked', isLocked ? 'true' : 'false');
         $(this).text(isLocked ? '🔒' : '🔓');
+        $(this).attr({ title: lockTitle(isLocked), 'aria-label': lockTitle(isLocked) });
     });
 
     function updateSummary() {
@@ -453,7 +531,7 @@ $(function () {
         const mineName = $('#mineName').val() ? `<strong>${$('#mineName').val()}</strong>: ` : '';
         $('#summary').html(
             `<br/><p>${mineName}<strong>The mine generated <span id="grandTotal">${numberWithCommas(total)}</span>gp worth of materials from ${numberWithCommas(days)} days of labor from the miners</strong>.</p>` +
-            `<p>The dragon gets <span id="dragonTipInput">${numberWithCommas(Math.round(total * (dragonPct / 100)))}</span>gp.</p>` +
+            `<p>The overlord gets <span id="dragonTipInput">${numberWithCommas(Math.round(total * (dragonPct / 100)))}</span>gp.</p>` +
             `<p>The miners get <span id="minersBonus">${numberWithCommas(Math.round(total * (minerPct / 100)))}</span>gp.</p>` +
             `<p>${numberWithCommas(Math.round(total * (upkeepPct + miscPct) / 100))}gp goes to mine upkeep and misc expenses.</p>` +
             `<p>${numberWithCommas(Math.round(total * (expansionPct) / 100))}gp for mine expansion and facility upgrades.</p>` +
@@ -535,6 +613,12 @@ $(function () {
                     }
                 });
                 
+                // Older saves have no mine field: fall back to All Mines.
+                if (!data.mineSelect || !MiningRoller.getMine(data.mineSelect)) {
+                    $('#mineSelect').val('all');
+                }
+                renderMineCard();
+
                 // Load miningLocks if any
                 if (data.miningLocks) {
                     miningLocks = data.miningLocks;
@@ -562,17 +646,10 @@ $(function () {
                     Object.values(minedOutputTotal)
                         .sort((a, b) => b.tally - a.tally)
                         .forEach(res => {
-                            const checked = data.outputCheckboxStates && data.outputCheckboxStates[res.id] !== undefined 
-                                ? data.outputCheckboxStates[res.id] 
+                            const checked = data.outputCheckboxStates && data.outputCheckboxStates[res.id] !== undefined
+                                ? data.outputCheckboxStates[res.id]
                                 : true;
-                            const isLocked = !!miningLocks[res.id];
-                            const icon = isLocked ? '🔒' : '🔓';
-                            const lockedAttr = isLocked ? 'true' : 'false';
-                            outputHtml += `<p class="indented">
-                                <input type="checkbox" class="mined" id="${res.id}" ${checked ? 'checked' : ''}>
-                                <span class="mining-lock-icon" data-lock-id="${res.id}" data-locked="${lockedAttr}" title="Toggle mining lock" style="cursor:pointer;user-select:none;font-size:1.2em;margin-left:7px;vertical-align:middle;">${icon}</span>
-                                ${res.name}: <span>${numberWithCommas(Math.round(res.tally))} gp (${numberWithCommas(res.count)} units)</span>
-                            </p>`;
+                            outputHtml += renderRow(res, checked);
                         });
                     $('#output').html(outputHtml);
                     $('#toggle, #showHide').prop('disabled', false);
@@ -623,33 +700,9 @@ $(function () {
     function renderInitialMaterialsList() {
         initDefaultLocks();
 
-        const allIds = new Set();
-        [stones, metals, exotics, gemstones].forEach(group => {
-            Object.keys(group).forEach(key => allIds.add(key));
-        });
-
         let outputHtml = '';
-        allIds.forEach(id => {
-            const source =
-                (stones[id] && stones[id]) ||
-                (metals[id] && metals[id]) ||
-                (exotics[id] && exotics[id]) ||
-                (gemstones[id] && gemstones[id]);
-            if (!source) {
-                return;
-            }
-
-            const isLocked = !!miningLocks[id];
-            const icon = isLocked ? '🔒' : '🔓';
-            const lockedAttr = isLocked ? 'true' : 'false';
-            const isDisabled = disabledItems.has(id);
-            const checkedAttr = isDisabled ? '' : 'checked';
-
-            outputHtml += `<p class="indented">
-                <input type="checkbox" class="mined" id="${id}" ${checkedAttr}>
-                <span class="mining-lock-icon" data-lock-id="${id}" data-locked="${lockedAttr}" title="Toggle mining lock" style="cursor:pointer;user-select:none;font-size:1.2em;margin-left:7px;vertical-align:middle;">${icon}</span>
-                ${source.name}: <span>${numberWithCommas(0)} gp (${numberWithCommas(0)} units)</span>
-            </p>`;
+        Object.values(getCatalog()).forEach(item => {
+            outputHtml += renderRow(Object.assign({ tally: 0, count: 0 }, item), !disabledItems.has(item.id));
         });
 
         $('#output').html(outputHtml);
@@ -663,6 +716,7 @@ $(function () {
         return x.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     }
 
-    // Show the full list of minable materials on first load.
+    // Populate the mine picker, then show the full list of minable materials.
+    initMineControls();
     renderInitialMaterialsList();
 });
