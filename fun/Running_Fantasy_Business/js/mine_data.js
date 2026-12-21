@@ -9,6 +9,43 @@ let minedOutput = {
       gpOutput: [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12],
       pricePerPound: 0.2,
     },
+    // PLACEHOLDER values (granite-tier building stone) for the per-mine tables
+    // in mining_tables.js - adjust to taste.
+    slate: {
+      name: "Slate",
+      gpOutput: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6],
+      pricePerPound: 0.1,
+    },
+    limestone: {
+      name: "Limestone",
+      gpOutput: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6],
+      pricePerPound: 0.1,
+    },
+    sandstone: {
+      name: "Sandstone",
+      gpOutput: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6],
+      pricePerPound: 0.1,
+    },
+    shale: {
+      name: "Shale",
+      gpOutput: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6],
+      pricePerPound: 0.1,
+    },
+    quartzite: {
+      name: "Quartzite",
+      gpOutput: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6],
+      pricePerPound: 0.1,
+    },
+    pumice: {
+      name: "Pumice",
+      gpOutput: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6],
+      pricePerPound: 0.1,
+    },
+    soapstone: {
+      name: "Soapstone",
+      gpOutput: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6],
+      pricePerPound: 0.1,
+    },
     marble: {
       name: "Marble",
       gpOutput: [2, 4, 8, 16, 18, 20, 22, 24, 26, 28, 30, 32],

@@ -15,6 +15,14 @@ input, select, button {
     text-align: center;
 }
 
+button#mine {
+    width: 100%;
+    float: none;
+    padding: 5px;
+    margin: 10px;
+
+}
+
 .banner_nav {
     width: 100%;
     background-color: rgba(0, 0, 0, 0.05);
@@ -59,6 +67,7 @@ input, select, button {
   transition: none !important;
   animation: none !important;
   display: block !important;
+  font-size: 1.5em;
 }
 
 input {
@@ -235,3 +244,72 @@ input {
         display: flex;
         justify-content: space-between;
     }
+/* ---------------------------------------------------------------------------
+   Mines page (mines.html). Scoped to body.mines-page because this stylesheet
+   is shared by every RPG tool page. Colors are fixed: selecting a mine never
+   changes them.
+   --------------------------------------------------------------------------- */
+.mines-page {
+  --mine-accent: #c59b27;
+  --mine-surface: #181a1f;
+  --mine-border: #343a46;
+  --mine-badge-text: #f0f4f8;
+  --mine-glow: rgba(197, 155, 39, 0.35);
+}
+
+.mines-page h2 {
+  border-bottom: 2px solid var(--mine-accent);
+  padding-bottom: 4px;
+}
+
+.mines-page #mineCard {
+  /* background: var(--mine-surface); */
+  /* border: 2px solid var(--mine-border); */
+  /* border-left: 8px solid var(--mine-accent); */
+  border-radius: 6px;
+  /* box-shadow: 0 0 10px var(--mine-glow); */
+  padding: 10px 16px;
+  margin: 12px 0;
+}
+.mines-page #mineCard h3 {
+  margin: 0;
+  /* color: var(--mine-badge-text); */
+}
+.mines-page #mineCard p {
+  /* color: var(--mine-badge-text); */
+  margin: 4px 0;
+}
+.mines-page #mineCard .mine-biome {
+  font-style: italic;
+  opacity: 0.85;
+}
+.mines-page #mineCard .mine-warning {
+  color: #ffb4a8;
+  font-size: 1em;
+}
+
+/* Category pills: the colored outline marks the category, and the label
+   repeats it in words. */
+.mines-page .yield-pill {
+  display: inline-block;
+  padding: 0 8px;
+  /* margin-left: 6px; */
+  /* border: 2px solid; */
+  /* border-radius: 999px; */
+  /* background: var(--mine-surface);
+  color: var(--mine-badge-text); */
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.7em;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.mines-page .yield-host   { border-color: #a8a29e; }
+.mines-page .yield-target { border-color: var(--mine-accent); }
+.mines-page .yield-other  { border-color: #4ade80; }
+
+/* label[for="mineSelect"] {
+  margin-left: 5px;
+} */
+label {
+  margin-left: 8px;
+}
